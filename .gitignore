@@ -1,0 +1,27 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Local data & secrets
+backend/.env
+backend/*.db
+backend/*.db-journal
+backend/chroma_data/
+frontend/.env.local
+frontend/.env
+
+# Node / Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+
+# Eval runtime artifacts (keep dataset.json)
+backend/evals/eval_*.json
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
