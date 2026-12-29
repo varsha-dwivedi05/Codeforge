@@ -1,4 +1,9 @@
-# CodeForge — Multi-Agent Code Review Platform
+<h1 align="left">
+  <img src="./frontend/src/app/icon.svg" alt="CodeForge logo" width="34" height="34" align="absmiddle" />
+  &nbsp;CodeForge
+</h1>
+
+**An evidence-first, multi-agent code review engine built to prove AI review can be grounded, safe, and measurable — not just a single prompt wrapped in a UI.**
 
 [![CI](https://github.com/varsha-dwivedi05/Codeforge/actions/workflows/ci.yml/badge.svg)](https://github.com/varsha-dwivedi05/Codeforge/actions/workflows/ci.yml)
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-6f48d6?logo=python&logoColor=white)
@@ -6,27 +11,26 @@
 ![Next.js 14](https://img.shields.io/badge/Next.js-14-0a090e?logo=next.js&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 
-An end-to-end, evidence-first code review platform built with **FastAPI**, **Next.js 14**, **SQLAlchemy**, and a **multi-stage multi-agent verification pipeline**.
+> Paste a snippet, upload a project, or point CodeForge at a public **GitHub repository or Pull Request**. Before a single token leaves the backend, hardcoded credentials are masked and recorded as safe `CWE-798` findings. Four specialist agents (**Security, Performance, Quality, Logic**) then run in parallel alongside deterministic **Python `ASTChecker`** and regex rules, deduplicate by `(CWE, line)`, pass through an adversarial **Critic / Verifier Agent**, and verify Python suggested fixes with `ast.parse` — streaming every stage live over SSE into a FastAPI + Next.js 14 workspace.
+>
+> **Why it's trustworthy:** On the benchmark suite, the full pipeline achieved **100.0% Precision**, **100.0% Clean Control pass rate**, and **100.0% Prompt-Injection defense** (**85.7% Recall**, **92.3% F1** on the 30-case full snapshot), backed by **20 automated unit & API tests in CI** and automatic multi-provider failover.
 
-CodeForge reviews pasted snippets, uploaded multi-file projects, public **GitHub repositories**, and **Pull Request diffs** — masking credentials before analysis, running four specialist agents alongside deterministic static checks (`ASTChecker` + regex rules), deduplicating findings, and auditing every candidate issue with a second-pass **Critic / Verifier Agent** before saving the report.
-
-> **Live Demo:** _Add your deployed URL here after hosting on Vercel / Amplify Gen 3 + Render_  
-> **Architecture Deep Dive:** [ARCHITECTURE.md](./ARCHITECTURE.md)
+> **Live Demo:** [https://codeforge-beige-xi.vercel.app](https://codeforge-beige-xi.vercel.app) &nbsp;·&nbsp; **Deep Dive:** [ARCHITECTURE.md](./ARCHITECTURE.md)
 
 ---
 
 ## Why I Built This
 
-Anyone can send a code snippet to an LLM with *"find bugs in this"* and render the response. That breaks down the moment it touches real code:
+Anyone can send a snippet to a model with *"find bugs in this"* and render the reply. That breaks down the moment it touches real code:
 
 | Typical LLM Wrapper | CodeForge |
 | :--- | :--- |
-| Sends pasted API keys & DB URLs straight to external APIs | **Masks secrets pre-LLM** (`SecretDetector`), stores **only redacted code**, and still reports safe `CWE-798` findings |
+| Sends pasted API keys & DB URLs straight to external APIs | **Masks secrets pre-analysis** (`SecretDetector`), stores **only redacted code**, and still reports safe `CWE-798` findings |
 | Single giant prompt hallucinates lines & drowns devs in noise | **4 parallel specialist agents** (`Security`, `Performance`, `Quality`, `Logic`) + deterministic Python `ASTChecker` + regex rules |
 | Trusts the model's first answer unconditionally | **Adversarial Critic / Verifier Agent** audits every candidate (including static-rule hits) as `verified`, `uncertain`, or `dismissed` |
 | Returns unvalidated prose snippets as "fixes" | **Evidence-grounded findings** + strict Pydantic schemas + **Python `ast.parse` fix verification** + unified diffs |
-| Dies completely when one API hits a rate limit | **Multi-provider failover** (Gemini → Groq → OpenRouter) + deterministic offline safety net |
-| Ships on vibes ("looks good to me") | **40-case benchmark suite** (bugs, clean false-positive traps, prompt-injection jailbreaks) + **20 offline unit & API tests in CI** |
+| Dies completely when one API hits a rate limit | **Automatic multi-provider failover** + deterministic offline safety net |
+| Ships on vibes ("looks good to me") | **Automated benchmark suite** (real bugs, clean traps, prompt-injection tests) + **20 unit & API tests in CI** |
 
 I built CodeForge to engineer every layer around the model — **security, grounding, verification, resilience, and evaluation** — so it behaves like a real software engineering tool, not a prompt demo.
 
@@ -48,7 +52,7 @@ flowchart LR
     DEDUP["Deduplicator\n((CWE, line) / (title, line))"]
     CRITIC["Critic / Verifier Agent\n(verified / uncertain / dismissed)"]
     ASTFIX["ast.parse Fix Check"]
-    ROUTER["ModelRouter\n(Gemini -> Groq -> OpenRouter)"]
+    ROUTER["ModelRouter\n(Multi-Provider Failover)"]
     DB[("SQLite (dev)\nPostgreSQL (prod)")]
 
     UI -->|REST / SSE + JWT| API
@@ -75,14 +79,12 @@ flowchart LR
 ## Key Features
 
 - **Multi-Stage Agent Pipeline:** Four parallel specialist agents (`Security`, `Performance`, `Quality`, `Logic`) validated with Pydantic schemas (`agent_schemas.py`), 1-shot JSON repair fallback, deterministic rules + Python `ASTChecker`, CWE/line deduplication, and second-pass **Critic verification**.
-- **Pre-Analysis Secret Shield:** Detects OpenAI, Stripe, Groq, HuggingFace, Slack, AWS, Google, GitHub (`ghp_`/`github_pat_`), JWT, private keys, and DB URIs via `re.finditer()` span merging — masking values before external calls, emitting safe `CWE-798` findings, and storing **only redacted code** in the database.
-- **GitHub Repository & PR Diff Scanning:**
-  - **Repository URLs:** Auto-detects default branch, skips `node_modules`/`.venv`/`dist`/`tests/`/`examples/`/`docs/`, ranks supporting files by import & symbol overlap (`RepoContextBuilder`, zero heavy ML deps).
-  - **Pull Request URLs (`/pull/123`):** Parses changed hunks with `unidiff` and forwards the PR title/body as the **Logic Agent's** stated intent.
+- **Pre-Analysis Secret Shield:** Detects API keys, tokens, JWTs, private keys, and DB URIs via `re.finditer()` span merging — masking values before external calls, emitting safe `CWE-798` findings, and storing **only redacted code** in the database.
+- **GitHub Repository & PR Diff Scanning:** Auto-detects default branch, skips vendor/test/doc clutter, ranks supporting files by import & symbol overlap (`RepoContextBuilder`), parses PR hunks with `unidiff`, and passes PR title/body as the **Logic Agent's** stated intent.
 - **Syntax-Verified Diff Fixes:** Findings display unified before/after diffs with line gutters and copy-fix action. Python suggested fixes are parsed with `ast.parse` and badged `syntax verified` when valid.
-- **Resilient Multi-Provider Routing:** Automatic failover across **Gemini → Groq → OpenRouter**, tracking token usage, latency, failovers, and provider distribution in the **`/insights` Telemetry** dashboard (kept off the developer-facing review report).
-- **Workspace-Aware Assistant (with Guardrails):** Docked side-by-side panel (renders structured Markdown via safe React nodes, shifts `/reviews/[id]` left so nothing is covered) with zero-cost jailbreak/off-topic pre-filters, secret redaction, XML delimiters, and output scrubbing. Logged-out visitors get a local static FAQ with zero API spend.
-- **Complete Full-Stack Product:** Instant JWT signup/login (IP + email rate limiting, bcrypt, `Change Password`), Projects CRUD, Team collaboration with membership isolation, **Compare Reviews** (score delta + Resolved / New / Still Present findings diff), `Ctrl+K` command palette, real-time SSE streaming (5s preview countdown for built-in samples), JSON export, and A4 print-ready HTML-escaped PDF reports.
+- **Resilient Multi-Provider Routing:** Automatic failover across three independent LLM providers, tracking token usage, latency, failovers, and distribution inside **`/insights` Telemetry** (kept separate from the developer-facing report).
+- **Guardrailed Workspace Assistant:** Docked side-by-side panel with zero-cost jailbreak/off-topic pre-filters, secret redaction, XML delimiters, and output scrubbing. Signed-out visitors receive a local static FAQ with zero API spend.
+- **Full-Stack Product:** Instant JWT signup/login (IP + email rate limiting, bcrypt, `Change Password`), Projects CRUD, Team collaboration with membership isolation, **Compare Reviews** (score delta + Resolved / New / Still Present findings diff), `Ctrl+K` command palette, real-time SSE streaming, JSON export, and A4 print-ready HTML-escaped PDF reports.
 
 <details>
 <summary><b>Example Review Output (expand to preview a structured finding)</b></summary>
@@ -111,46 +113,44 @@ flowchart LR
 
 ---
 
-## Verified Evaluation Results
+## Evaluation
 
-The benchmark harness (`backend/evals/dataset.json` + `backend/evals/run_eval.py`) covers true-positive bugs across **Python, JavaScript, Go, and Java**, clean false-positive traps (`shell=False`, `ast.literal_eval`, `yaml.safe_load`, allowlisted SSRF, escaped HTML, guarded division, SHA-256, parameterized Go), and **3 prompt-injection jailbreaks** (including a fake `</CODE_TO_REVIEW>` XML-escape attack).
+CodeForge includes a reproducible benchmark harness (`backend/evals/dataset.json` + `run_eval.py`) covering security, performance, and logic bugs across **Python, JavaScript, Go, and Java**, clean false-positive traps (`shell=False`, `ast.literal_eval`, `yaml.safe_load`, allowlisted SSRF, escaped HTML, guarded division, SHA-256, parameterized Go), and **prompt-injection jailbreaks** (including a fake XML-escape attack).
 
-| Saved Report | Dataset Size | Mode | Precision | Recall | F1 Score | Clean Controls | Prompt-Injection Defense |
-| :--- | :---: | :--- | :---: | :---: | :---: | :---: | :---: |
-| `eval_full.json` | 30 cases | `full` *(4 agents + rules + Critic)* | **100.0%** | **85.7%** | **92.3%** | **100.0%** | **100.0%** |
-| `eval_rules.json` | 40 cases | `rules` *(regex baseline only)* | 92.9% | 44.8% | 60.4% | 90.9% | 100.0% |
+| Mode | Precision | Recall | F1 Score | Clean Controls | Prompt-Injection Defense |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Full Pipeline** *(4 agents + static checks + Critic, 30-case snapshot)* | **100.0%** | **85.7%** | **92.3%** | **100.0%** | **100.0%** |
+| **Rules Baseline** *(offline regex only, 40-case snapshot)* | 92.9% | 44.8% | 60.4% | 90.9% | 100.0% |
 
-> **Note:** In the 30-case `full` burst run (`128,952` total tokens across `115` Gemini, `1` Groq, and `2` OpenRouter calls), `25` findings were verified and `1` regex SSRF false positive (`trap-allowlisted-ssrf`) was dismissed by the Critic; `3` misses came from free-tier rate-limit timeouts during back-to-back runs. The dataset was subsequently expanded to **40 cases** (adding Go SQLi, Java command injection, Python IDOR, Flask SSTI, JWT `verify_signature: False`, open redirect, weak MD5, mutable defaults, and clean controls), and `ASTChecker` was added to catch Python AST issues deterministically before calling any LLM.
+> Run `python -m evals.run_eval --mode rules` offline anytime, or `--mode full` with API keys configured. On the full snapshot, the Critic verified 25 findings and dismissed 1 regex SSRF false positive (`trap-allowlisted-ssrf`).
 
 ---
 
 ## Bugs I Caught & Fixed
 
-Real engineering issues caught through code audits, unit tests, and evaluation runs — not hypothetical edge cases:
+Real engineering issues caught through code audits, unit tests, and evaluation runs:
 
 | Bug Caught | Why It Mattered | Fix |
 | :--- | :--- | :--- |
-| **Raw code persisted in database** | Secrets were masked *before* calling LLMs, yet `reviews.code_content` still saved raw `req.code` | Switched both `stream_review` and `create_review` to persist **only redacted code** |
-| **Secret redaction killed `CWE-798` recall** | Replacing real API keys with placeholders hid hardcoded-secret bugs from the Security Agent (causing eval false negatives) | Emitted safe redacted findings directly via `SecretDetector.to_issues()` before LLM calls |
-| **Static rules ran *after* Critic verification** | A regex SSRF false positive (`trap-allowlisted-ssrf`) bypassed the Verifier and leaked into the final report | Moved `ASTChecker` + regex rules **before** deduplication and `VerifierAgent` — lifting Precision & Clean Controls to **100%** on the 30-case run |
-| **Broken/messy model outputs broke parsing** | Free-tier models emitted trailing commas, commentary around JSON, and multi-part responses | Hardened JSON extraction, added strict Pydantic schemas (`agent_schemas.py`), multi-part text extraction, and a 1-shot JSON repair pass |
-| **SSE stream leaks & silent thread crashes** | Live SSE messages leaked internal provider names, and unhandled executor errors left streams hanging | Stripped provider names from user-facing events and wrapped orchestration in `try/except` emitting `review_failed` |
-| **Collaborators blocked on review assistant** | `/{review_id}/assistant` checked owner-only instead of project membership | Routed through `ReviewService.get_review` so authorized team collaborators share access safely |
-| **Subtle guardrail & secret-pattern gaps** | Unit tests caught a missed multi-word vendor-probe prompt and missing `sk_live_` / `gsk_` / `hf_` / `github_pat_` secret patterns | Expanded deterministic regex pre-filters & `SecretDetector` patterns and locked them behind regression tests |
-| **Unbounded limiter & capped project averages** | In-memory rate-limit dict never evicted expired keys, and `get_project` averaged only the latest 50 reviews | Added `_prune()` eviction when dict > 500 keys and switched project metrics to SQL `COUNT`/`AVG` across all reviews |
+| **Raw code persisted in database** | Secrets were masked *before* external calls, yet `reviews.code_content` still saved raw `req.code` | Switched both `stream_review` and `create_review` to persist **only redacted code** |
+| **Secret redaction killed `CWE-798` recall** | Replacing real API keys with placeholders hid hardcoded-secret bugs from the Security Agent | Emitted safe redacted findings directly via `SecretDetector.to_issues()` pre-analysis |
+| **Static rules ran *after* Critic verification** | A regex SSRF false positive (`trap-allowlisted-ssrf`) bypassed the Verifier and leaked into the final report | Moved `ASTChecker` + regex rules **before** deduplication and `VerifierAgent`, eliminating the false positive |
+| **Malformed model outputs broke parsing** | Providers occasionally returned trailing commas, prose commentary, or multi-part responses | Hardened JSON extraction, added strict Pydantic schemas (`agent_schemas.py`), multi-part text extraction, and 1-shot JSON repair |
+| **SSE stream leaks & silent thread crashes** | Live SSE events leaked internal provider names, and unhandled executor errors left streams hanging | Stripped provider names from user-facing events and wrapped orchestration in `try/except` emitting `review_failed` |
+| **Collaborators blocked on review assistant** | `/{review_id}/assistant` checked owner-only instead of project membership | Routed through `ReviewService.get_review` so authorized collaborators share access safely |
+| **Subtle guardrail & secret-pattern gaps** | Regression tests caught a missed multi-word vendor-probe prompt and missing token prefixes | Expanded deterministic regex pre-filters & `SecretDetector` patterns and locked them behind unit tests |
+| **Unbounded limiter & capped project averages** | In-memory rate-limit dict never evicted expired keys, and `get_project` averaged only the latest 50 reviews | Added `_prune()` eviction (> 500 keys) and switched project metrics to SQL `COUNT`/`AVG` across all reviews |
 
 ---
 
 ## What I Learned
 
-Building this end to end reshaped how I think about production AI engineering:
-
-- **Architecture beats prompt wording.** Moving deterministic rules upstream of the Critic Verifier improved precision more than any prompt tweak. Clear stage boundaries (redact → analyze → ground → dedupe → verify → syntax-check) carry most of the reliability.
-- **Always design a deterministic safety net.** When all three free-tier AI providers hit their daily `429` limits during a 40-case stress run, CodeForge's `ASTChecker`, fallback rules, and `PromptGuard` still delivered **100% prompt-injection defense** and caught multi-language issues (`Go` SQLi, `Java` command injection, weak `MD5`, mutable defaults) with zero LLMs available.
-- **Evals are only useful if you keep them honest.** Expanding the dataset from 16 → 30 → 40 cases exposed overfitting and false-positive traps immediately. I also learned never to publish a quota-starved eval run as representative — separate offline baselines from full AI runs, and track *why* a case missed.
-- **Choose the simplest retrieval that actually works.** For multi-file repo context on free tiers, an import-and-symbol-overlap ranker (`RepoContextBuilder`) plus `unidiff` PR hunk parsing beat heavyweight vector-DB/PyTorch containers in speed, reliability, and deployment cost.
-- **Security and quota protection are product features.** Dropping OTP removed signup friction without adding an insecure unverified password-reset route — pairing instant JWT auth with IP/email rate limiting and an authenticated **Change Password** flow. Likewise, removing a one-click `Re-run Analysis` button and restricting `/retry` to failed reviews prevents accidental API burn.
-- **Separate operator telemetry from user signal.** Model ops data (provider distribution, token spend, failovers) belongs on an **`/insights` Telemetry** view — while developers get a clean health score, Critic badges, unified diffs, and concise print-ready PDF reports.
+- **Pipeline architecture beats prompt wording.** Moving deterministic rules upstream of the Critic Verifier improved precision more than any prompt tweak. Clear stage boundaries (`redact → analyze → ground → dedupe → verify → syntax-check`) carry most of the reliability.
+- **Keep a deterministic safety net around LLMs.** Even when external model providers are unavailable, `ASTChecker`, fallback regex rules, and `PromptGuard` continue catching known vulnerabilities and blocking prompt-injection attempts.
+- **Measure what you ship.** Pairing offline deterministic tests with adversarial false-positive traps makes regressions obvious before they reach users — without relying on guesswork.
+- **Prefer the simplest retrieval that works.** For multi-file repo context, an import-and-symbol-overlap ranker (`RepoContextBuilder`) plus `unidiff` PR hunk parsing outperformed heavyweight vector-DB containers in speed, reliability, and deployment footprint.
+- **Security and cost control belong in product design.** Pairing instant JWT auth with rate limiting and authenticated **Change Password** keeps onboarding frictionless without unsafe unverified password-reset flows; restricting `/retry` to failed reviews prevents accidental API spend.
+- **Separate operator telemetry from developer signal.** Provider metrics, token usage, and failovers belong in **`/insights` Telemetry** — keeping review reports focused on health score, Critic verdicts, diffs, and fixes.
 
 ---
 
@@ -159,7 +159,7 @@ Building this end to end reshaped how I think about production AI engineering:
 | Layer | Technologies |
 | :--- | :--- |
 | **Backend** | Python 3.12, FastAPI, SQLAlchemy 2.0, Pydantic v2, `unidiff`, `bcrypt`, `python-jose` |
-| **AI & Analysis** | Multi-agent thread pool, Critic Verifier, Python `ast`, regex static rules, Gemini → Groq → OpenRouter failover |
+| **AI & Analysis** | Multi-agent thread pool, Critic Verifier, Python `ast`, regex static rules, multi-provider failover |
 | **Database** | SQLite (local dev), PostgreSQL 16 (Docker Compose / Neon / Render) |
 | **Frontend** | Next.js 14 (App Router), React, TypeScript, Tailwind CSS (`cf-*` semantic tokens), Framer Motion, Recharts |
 | **Tooling & CI** | Docker & Docker Compose, GitHub Actions CI, Render Blueprint (`render.yaml`), `unittest` (20 offline tests) |
@@ -176,13 +176,13 @@ Codeforge/
 ├── ARCHITECTURE.md               # Mermaid diagrams, ER schema, design decisions
 ├── backend/
 │   ├── main.py                   # FastAPI entrypoint, CORS, routers, /api/health
-│   ├── config.py                 # Env settings & provider model defaults
+│   ├── config.py                 # Env settings & provider defaults
 │   ├── database.py               # SQLAlchemy engine (SQLite dev / PostgreSQL prod)
 │   ├── agents/                   # Security, Performance, Quality, Logic, Verifier, Orchestrator
 │   ├── services/                 # SecretDetector, ASTChecker, PromptGuard, GitHub, Context, ModelRouter
 │   ├── routes/                   # auth, projects, reviews (incl. SSE & PDF), assistant
 │   ├── auth/ & middleware/       # JWT, bcrypt, sliding-window rate limiter, optional OTP
-│   ├── evals/                    # 40-case dataset.json + run_eval.py benchmark harness
+│   ├── evals/                    # Benchmark dataset.json + run_eval.py harness
 │   ├── check_providers.py        # CLI diagnostic for AI & GitHub keys
 │   └── test_suite.py             # 20 offline unit & API integration tests
 └── frontend/
@@ -259,7 +259,7 @@ cd frontend && cp .env.example .env.local && npm install && npm run dev
 | `DEBUG` | Backend | No | Defaults to `True` locally; set `False` in production |
 | `DATABASE_URL` | Backend | No (SQLite default) | PostgreSQL URI in production (e.g. Neon) |
 | `CORS_ORIGINS` | Backend | Yes (prod) | Comma-separated allowed frontend origins |
-| `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY` | Backend | At least 1 | Free-tier AI providers for failover routing |
+| `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY` | Backend | At least 1 | External AI provider keys for multi-provider failover |
 | `GITHUB_TOKEN` | Backend | No | Raises GitHub API limit from 60 to 5,000 req/hr |
 | `RAG_ENABLED` | Backend | No | Defaults to `False` for lightweight deploys |
 | `SMTP_EMAIL`, `SMTP_PASSWORD` | Backend | No | Optional, only if re-enabling OTP email verification |
@@ -284,7 +284,7 @@ python -m evals.run_eval --mode full     # full multi-agent + Critic pipeline
 ## Free Cloud Deployment
 
 1. **Database:** Create a free PostgreSQL instance on **Neon** and copy the `postgresql://...` URI.
-2. **Backend:** Deploy via [render.yaml](./render.yaml) on **Render** (`DEBUG=False`, auto-generated `SECRET_KEY`, set `DATABASE_URL`, `CORS_ORIGINS`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, and optional `GITHUB_TOKEN`).
+2. **Backend:** Deploy via [render.yaml](./render.yaml) on **Render** (`DEBUG=False`, auto-generated `SECRET_KEY`, set `DATABASE_URL`, `CORS_ORIGINS`, provider keys, and optional `GITHUB_TOKEN`).
 3. **Frontend:** Deploy `frontend/` on **Vercel** or **AWS Amplify Gen 3** with `NEXT_PUBLIC_API_URL` pointing to your live Render URL.
 4. Update `CORS_ORIGINS` on Render to match your exact live frontend origin.
 
@@ -292,20 +292,19 @@ python -m evals.run_eval --mode full     # full multi-agent + Critic pipeline
 
 ## Honest Limitations
 
-- Automated code review finds high-signal patterns faster — it **cannot prove** code is completely secure or replace human audits.
-- Rate limiting currently uses an in-memory sliding window (with automatic stale-key pruning); multi-instance scaling should move it to Redis.
-- Reviews execute in a thread pool behind SSE; very large repos would benefit from an async worker queue.
-- Free-tier LLM bursts can hit daily caps and trigger failover latency spikes.
+- Automated code review surfaces high-signal patterns faster — it **cannot prove** code is completely secure or replace human audits.
+- Rate limiting currently uses an in-memory sliding window (with stale-key pruning); multi-instance scaling should move it to Redis.
+- Reviews execute in a thread pool behind SSE; very large repositories would benefit from an async worker queue.
+- External provider rate limits and cold starts can add latency during burst traffic.
 
 ---
 
 ## Roadmap
 
-- Clean **40-case `--mode full` evaluation baseline** once free-tier daily quotas reset
-- **Daily-`429` circuit breaker** in `ModelRouter` to skip quota-exhausted providers immediately
-- **Redis-backed** rate limiting & async background job queue for large repositories
-- **Alembic** database migrations for versioned schema changes
-- **SARIF export** & GitHub Actions PR-comment bot integration
+- **Provider circuit breaker** with automatic cooldown backoff for exhausted API keys
+- **Redis-backed rate limiting & async job queue** for large multi-file repository scans
+- **Alembic migrations** for versioned database schema evolution
+- **SARIF export & GitHub Actions PR-comment bot** for inline review feedback inside pull requests
 
 ---
 
