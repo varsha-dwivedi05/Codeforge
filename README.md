@@ -17,12 +17,18 @@ CodeForge reviews pasted snippets, uploaded multi-file projects, public **GitHub
 
 ## Why I Built This
 
-Most single-prompt LLM code-review demos have three real-world problems:
-1. They **leak hardcoded secrets** pasted inside snippets to external model APIs.
-2. They emit **noisy false positives** (for example, flagging an allowlisted URL fetch as SSRF or `subprocess.run(..., shell=False)` as command injection).
-3. They **hallucinate fixes and evidence lines** that don't exist in the actual code.
+Anyone can send a code snippet to an LLM with *"find bugs in this"* and render the response. That breaks down the moment it touches real code:
 
-CodeForge was engineered to solve all three using **pre-analysis redaction, deterministic checks, strict output schemas, evidence grounding, adversarial Critic verification, and measurable evaluation**.
+| Typical LLM Wrapper | CodeForge |
+| :--- | :--- |
+| Sends pasted API keys & DB URLs straight to external APIs | **Masks secrets pre-LLM** (`SecretDetector`), stores **only redacted code**, and still reports safe `CWE-798` findings |
+| Single giant prompt hallucinates lines & drowns devs in noise | **4 parallel specialist agents** (`Security`, `Performance`, `Quality`, `Logic`) + deterministic Python `ASTChecker` + regex rules |
+| Trusts the model's first answer unconditionally | **Adversarial Critic / Verifier Agent** audits every candidate (including static-rule hits) as `verified`, `uncertain`, or `dismissed` |
+| Returns unvalidated prose snippets as "fixes" | **Evidence-grounded findings** + strict Pydantic schemas + **Python `ast.parse` fix verification** + unified diffs |
+| Dies completely when one API hits a rate limit | **Multi-provider failover** (Gemini → Groq → OpenRouter) + deterministic offline safety net |
+| Ships on vibes ("looks good to me") | **40-case benchmark suite** (bugs, clean false-positive traps, prompt-injection jailbreaks) + **20 offline unit & API tests in CI** |
+
+I built CodeForge to engineer every layer around the model — **security, grounding, verification, resilience, and evaluation** — so it behaves like a real software engineering tool, not a prompt demo.
 
 ---
 
@@ -118,16 +124,33 @@ The benchmark harness (`backend/evals/dataset.json` + `backend/evals/run_eval.py
 
 ---
 
-## What I Learned & Bugs I Caught
+## Bugs I Caught & Fixed
 
-Building and testing this end to end surfaced real engineering lessons that simple tutorial apps rarely hit:
+Real engineering issues caught through code audits, unit tests, and evaluation runs — not hypothetical edge cases:
 
-1. **Privacy vs. Recall conflict in Secret Redaction:** Masking secrets before calling LLMs protected credentials, *but* silently caused hardcoded-secret eval cases to return false negatives (`FN`). Emitting safe redacted `CWE-798` issues directly from the pre-redaction scan (`SecretDetector.to_issues()`) restored recall without ever sending raw secrets to external APIs.
-2. **Stage ordering matters more than prompt wording:** Originally, deterministic regex rules ran *after* the Critic Verifier — allowing a regex false positive (`trap-allowlisted-ssrf`) to slip straight into the final report. Moving static rules **before** deduplication and `VerifierAgent` lifted Precision to **100.0%** and Clean Controls to **100.0%**.
-3. **Never trust raw code storage:** Early versions masked secrets before calling LLMs, yet still wrote raw `req.code` into `reviews.code_content`. Auditing the persistence layer caught and fixed this so only **redacted** code is stored in the database.
-4. **LLM outputs are messy in production:** Free-tier models occasionally return commentary, trailing commas, or multi-part responses. Hardening JSON extraction + adding strict Pydantic schemas + a 1-shot JSON repair call eliminated silent parse failures.
-5. **Security-first design beats convenience features:** Removing OTP removed signup friction for portfolio demos, *without* adding an insecure unverified "reset password by email" endpoint — instead pairing IP/email rate limiting with an authenticated **Change Password** flow. Similarly, removing a one-click `Re-run Analysis` button and restricting `/retry` to `failed` reviews protects API quotas from accidental burn.
-6. **Lightweight heuristics beat unnecessary ML complexity:** For multi-file repo context on free tiers, an import/symbol-overlap ranker (`RepoContextBuilder`) and `unidiff` PR hunk parsing delivered fast, reliable context without heavy ChromaDB/PyTorch container overhead.
+| Bug Caught | Why It Mattered | Fix |
+| :--- | :--- | :--- |
+| **Raw code persisted in database** | Secrets were masked *before* calling LLMs, yet `reviews.code_content` still saved raw `req.code` | Switched both `stream_review` and `create_review` to persist **only redacted code** |
+| **Secret redaction killed `CWE-798` recall** | Replacing real API keys with placeholders hid hardcoded-secret bugs from the Security Agent (causing eval false negatives) | Emitted safe redacted findings directly via `SecretDetector.to_issues()` before LLM calls |
+| **Static rules ran *after* Critic verification** | A regex SSRF false positive (`trap-allowlisted-ssrf`) bypassed the Verifier and leaked into the final report | Moved `ASTChecker` + regex rules **before** deduplication and `VerifierAgent` — lifting Precision & Clean Controls to **100%** on the 30-case run |
+| **Broken/messy model outputs broke parsing** | Free-tier models emitted trailing commas, commentary around JSON, and multi-part responses | Hardened JSON extraction, added strict Pydantic schemas (`agent_schemas.py`), multi-part text extraction, and a 1-shot JSON repair pass |
+| **SSE stream leaks & silent thread crashes** | Live SSE messages leaked internal provider names, and unhandled executor errors left streams hanging | Stripped provider names from user-facing events and wrapped orchestration in `try/except` emitting `review_failed` |
+| **Collaborators blocked on review assistant** | `/{review_id}/assistant` checked owner-only instead of project membership | Routed through `ReviewService.get_review` so authorized team collaborators share access safely |
+| **Subtle guardrail & secret-pattern gaps** | Unit tests caught a missed multi-word vendor-probe prompt and missing `sk_live_` / `gsk_` / `hf_` / `github_pat_` secret patterns | Expanded deterministic regex pre-filters & `SecretDetector` patterns and locked them behind regression tests |
+| **Unbounded limiter & capped project averages** | In-memory rate-limit dict never evicted expired keys, and `get_project` averaged only the latest 50 reviews | Added `_prune()` eviction when dict > 500 keys and switched project metrics to SQL `COUNT`/`AVG` across all reviews |
+
+---
+
+## What I Learned
+
+Building this end to end reshaped how I think about production AI engineering:
+
+- **Architecture beats prompt wording.** Moving deterministic rules upstream of the Critic Verifier improved precision more than any prompt tweak. Clear stage boundaries (redact → analyze → ground → dedupe → verify → syntax-check) carry most of the reliability.
+- **Always design a deterministic safety net.** When all three free-tier AI providers hit their daily `429` limits during a 40-case stress run, CodeForge's `ASTChecker`, fallback rules, and `PromptGuard` still delivered **100% prompt-injection defense** and caught multi-language issues (`Go` SQLi, `Java` command injection, weak `MD5`, mutable defaults) with zero LLMs available.
+- **Evals are only useful if you keep them honest.** Expanding the dataset from 16 → 30 → 40 cases exposed overfitting and false-positive traps immediately. I also learned never to publish a quota-starved eval run as representative — separate offline baselines from full AI runs, and track *why* a case missed.
+- **Choose the simplest retrieval that actually works.** For multi-file repo context on free tiers, an import-and-symbol-overlap ranker (`RepoContextBuilder`) plus `unidiff` PR hunk parsing beat heavyweight vector-DB/PyTorch containers in speed, reliability, and deployment cost.
+- **Security and quota protection are product features.** Dropping OTP removed signup friction without adding an insecure unverified password-reset route — pairing instant JWT auth with IP/email rate limiting and an authenticated **Change Password** flow. Likewise, removing a one-click `Re-run Analysis` button and restricting `/retry` to failed reviews prevents accidental API burn.
+- **Separate operator telemetry from user signal.** Model ops data (provider distribution, token spend, failovers) belongs on an **`/insights` Telemetry** view — while developers get a clean health score, Critic badges, unified diffs, and concise print-ready PDF reports.
 
 ---
 
