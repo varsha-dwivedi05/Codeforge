@@ -1,5 +1,11 @@
 # CodeForge — Multi-Agent Code Review Platform
 
+[![CI](https://github.com/varsha-dwivedi05/Codeforge/actions/workflows/ci.yml/badge.svg)](https://github.com/varsha-dwivedi05/Codeforge/actions/workflows/ci.yml)
+![Python 3.12](https://img.shields.io/badge/Python-3.12-6f48d6?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.109-009688?logo=fastapi&logoColor=white)
+![Next.js 14](https://img.shields.io/badge/Next.js-14-0a090e?logo=next.js&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
+
 An end-to-end, evidence-first code review platform built with **FastAPI**, **Next.js 14**, **SQLAlchemy**, and a **multi-stage multi-agent verification pipeline**.
 
 CodeForge reviews pasted snippets, uploaded multi-file projects, public **GitHub repositories**, and **Pull Request diffs** — masking credentials before analysis, running four specialist agents alongside deterministic static checks (`ASTChecker` + regex rules), deduplicating findings, and auditing every candidate issue with a second-pass **Critic / Verifier Agent** before saving the report.
@@ -72,6 +78,31 @@ flowchart LR
 - **Workspace-Aware Assistant (with Guardrails):** Docked side-by-side panel (renders structured Markdown via safe React nodes, shifts `/reviews/[id]` left so nothing is covered) with zero-cost jailbreak/off-topic pre-filters, secret redaction, XML delimiters, and output scrubbing. Logged-out visitors get a local static FAQ with zero API spend.
 - **Complete Full-Stack Product:** Instant JWT signup/login (IP + email rate limiting, bcrypt, `Change Password`), Projects CRUD, Team collaboration with membership isolation, **Compare Reviews** (score delta + Resolved / New / Still Present findings diff), `Ctrl+K` command palette, real-time SSE streaming (5s preview countdown for built-in samples), JSON export, and A4 print-ready HTML-escaped PDF reports.
 
+<details>
+<summary><b>Example Review Output (expand to preview a structured finding)</b></summary>
+
+```diff
+# Python · CWE-89 · High · Confidence: 0.94 · Critic: verified · syntax verified (ast.parse)
+- cursor.execute("SELECT * FROM orders WHERE id = " + oid)
++ cursor.execute("SELECT * FROM orders WHERE id = %s", (oid,))
+```
+
+```json
+{
+  "agent_name": "security,ast_checker",
+  "severity": "high",
+  "confidence": 0.94,
+  "title": "SQL Injection via string concatenation",
+  "description": "Untrusted order ID is concatenated directly into a SQL query.",
+  "evidence": "cursor.execute(\"SELECT * FROM orders WHERE id = \" + oid)",
+  "suggested_fix": "cursor.execute(\"SELECT * FROM orders WHERE id = %s\", (oid,))",
+  "assumptions": ["Critic: verified", "Syntax verified (ast.parse)"],
+  "cwe_reference": "CWE-89",
+  "line_start": 2
+}
+```
+</details>
+
 ---
 
 ## Verified Evaluation Results
@@ -112,9 +143,58 @@ Building and testing this end to end surfaced real engineering lessons that simp
 
 ---
 
+## Project Structure
+
+```text
+Codeforge/
+├── .github/workflows/ci.yml      # Unit tests + offline rules eval on push/PR
+├── docker-compose.yml            # Full-stack local Postgres + backend + frontend
+├── render.yaml                   # Render deployment blueprint (backend)
+├── ARCHITECTURE.md               # Mermaid diagrams, ER schema, design decisions
+├── backend/
+│   ├── main.py                   # FastAPI entrypoint, CORS, routers, /api/health
+│   ├── config.py                 # Env settings & provider model defaults
+│   ├── database.py               # SQLAlchemy engine (SQLite dev / PostgreSQL prod)
+│   ├── agents/                   # Security, Performance, Quality, Logic, Verifier, Orchestrator
+│   ├── services/                 # SecretDetector, ASTChecker, PromptGuard, GitHub, Context, ModelRouter
+│   ├── routes/                   # auth, projects, reviews (incl. SSE & PDF), assistant
+│   ├── auth/ & middleware/       # JWT, bcrypt, sliding-window rate limiter, optional OTP
+│   ├── evals/                    # 40-case dataset.json + run_eval.py benchmark harness
+│   ├── check_providers.py        # CLI diagnostic for AI & GitHub keys
+│   └── test_suite.py             # 20 offline unit & API integration tests
+└── frontend/
+    └── src/
+        ├── app/                  # App Router pages (landing, auth, dashboard, compare, insights, legal)
+        ├── components/           # Pearl/Obsidian UI, 3D animations, Assistant, Diff viewer, CommandPalette
+        └── lib/                  # Typed API client, auth store, utilities
+```
+
+---
+
+## API Endpoints Overview
+
+| Group | Method & Path | Purpose |
+| :--- | :--- | :--- |
+| **Health** | `GET /api/health` | Service health check (used by Render) |
+| **Auth** | `POST /api/auth/signup`, `POST /api/auth/login` | Instant JWT signup/login with IP + email rate limiting |
+| **Auth** | `GET /api/auth/me`, `POST /api/auth/change-password` | Current user profile & authenticated password change |
+| **Projects** | `GET/POST /api/projects/`, `GET/PATCH/DELETE /api/projects/{id}` | Project CRUD & aggregated health metrics |
+| **Team** | `GET/POST /api/projects/{id}/members`, `DELETE .../members/{user_id}` | Project collaborator management & access isolation |
+| **Reviews** | `POST /api/reviews/stream`, `POST /api/reviews/` | Live SSE streaming review & standard code review |
+| **Reviews** | `POST /api/reviews/upload`, `POST /api/reviews/github` | Multi-file upload, GitHub repo scan & PR diff review |
+| **Reviews** | `GET /api/reviews/`, `GET/DELETE /api/reviews/{id}`, `GET /api/reviews/dashboard/summary` | Review history, details, deletion & dashboard KPIs |
+| **Reports** | `POST /api/reviews/{id}/retry`, `GET .../export`, `GET .../pdf` | Retry failed review, JSON export & print-ready PDF |
+| **Assistant** | `POST /api/assistant/chat`, `POST /api/assistant/{review_id}/assistant` | Guardrailed workspace & per-review Q&A |
+
+*(Interactive OpenAPI docs available locally at `/docs`.)*
+
+---
+
 ## Quick Start
 
 ### Local Development (Python 3.12 + Node 20)
+
+**Windows (PowerShell):**
 
 ```powershell
 # 1. Backend
@@ -134,8 +214,33 @@ npm install
 npm run dev
 ```
 
+**macOS / Linux:**
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r backend/requirements.txt
+cp backend/.env.example backend/.env
+cd backend && uvicorn main:app --reload
+# In a second terminal:
+cd frontend && cp .env.example .env.local && npm install && npm run dev
+```
+
 * Frontend: `http://localhost:3000`
 * API Docs: `http://localhost:8000/docs`
+
+### Environment Variables
+
+| Variable | Side | Required | Purpose |
+| :--- | :---: | :---: | :--- |
+| `SECRET_KEY` | Backend | Yes (prod) | JWT signing secret (auto-generated on Render; must be non-default when `DEBUG=False`) |
+| `DEBUG` | Backend | No | Defaults to `True` locally; set `False` in production |
+| `DATABASE_URL` | Backend | No (SQLite default) | PostgreSQL URI in production (e.g. Neon) |
+| `CORS_ORIGINS` | Backend | Yes (prod) | Comma-separated allowed frontend origins |
+| `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY` | Backend | At least 1 | Free-tier AI providers for failover routing |
+| `GITHUB_TOKEN` | Backend | No | Raises GitHub API limit from 60 to 5,000 req/hr |
+| `RAG_ENABLED` | Backend | No | Defaults to `False` for lightweight deploys |
+| `SMTP_EMAIL`, `SMTP_PASSWORD` | Backend | No | Optional, only if re-enabling OTP email verification |
+| `NEXT_PUBLIC_API_URL` | Frontend | Yes (prod) | Deployed backend base URL (no trailing slash) |
 
 ### Docker Compose (Full Stack + PostgreSQL)
 
@@ -168,5 +273,21 @@ python -m evals.run_eval --mode full     # full multi-agent + Critic pipeline
 - Rate limiting currently uses an in-memory sliding window (with automatic stale-key pruning); multi-instance scaling should move it to Redis.
 - Reviews execute in a thread pool behind SSE; very large repos would benefit from an async worker queue.
 - Free-tier LLM bursts can hit daily caps and trigger failover latency spikes.
+
+---
+
+## Roadmap
+
+- Clean **40-case `--mode full` evaluation baseline** once free-tier daily quotas reset
+- **Daily-`429` circuit breaker** in `ModelRouter` to skip quota-exhausted providers immediately
+- **Redis-backed** rate limiting & async background job queue for large repositories
+- **Alembic** database migrations for versioned schema changes
+- **SARIF export** & GitHub Actions PR-comment bot integration
+
+---
+
+## Author
+
+Built by **Varsha Dwivedi** — [GitHub @varsha-dwivedi05](https://github.com/varsha-dwivedi05)
 
 For full architectural details, diagrams, and database schema, see [ARCHITECTURE.md](./ARCHITECTURE.md).
